@@ -11,9 +11,9 @@ Kho mã nguồn đồ án nhóm môn Lập trình tính toán song song, gồm h
 
 ## Công nghệ
 
-- C++17, song song hóa bằng OpenMP.
+- C++17, song song hóa bằng OpenMP 4.5 (libgomp của GCC 15.2.0, `_OPENMP = 201511`).
 - GCC (MinGW-w64, 64-bit) và GNU Make trên Windows, qua môi trường MSYS2 UCRT64.
-- Python với NumPy, pandas, Matplotlib để xử lý số liệu và vẽ biểu đồ.
+- Python 3.12.1 với NumPy 2.4.4, pandas 3.0.2, Matplotlib 3.10.8 để xử lý số liệu và vẽ biểu đồ.
 
 ## Cấu trúc thư mục
 
@@ -113,6 +113,8 @@ make clean && make CXXFLAGS="-std=c++17 -O2 -fopenmp"
 ```powershell
 pip install numpy pandas matplotlib
 ```
+
+Phiên bản đã dùng để vẽ biểu đồ báo cáo: Python 3.12.1, NumPy 2.4.4, pandas 3.0.2, Matplotlib 3.10.8. Muốn cài đúng các bản này: `pip install numpy==2.4.4 pandas==3.0.2 matplotlib==3.10.8`.
 
 ### Lưu ý: chạy lệnh ở đâu
 
@@ -434,9 +436,12 @@ python scripts/plot_results.py --no-plots ...        # chỉ in bảng
 
 | Kết quả | Nội dung |
 |---|---|
-| `results/summary/<tên>.csv` | Mỗi cấu hình: median, min, max, Q1, Q3, IQR, độ lệch chuẩn của `t_compute`, `t_total`; GFLOP/s; `check` |
-| `results/summary/<tên>_speedup.csv` | Mỗi cấu hình song song: T1, speedup, efficiency, Karp–Flatt, speedup so với chính nó ở 1 thread |
-| `results/figures/<tên>/*.png` | Biểu đồ, chọn tự động: `variants_*` (bản tuần tự nhiều biến thể, ví dụ E2), `block_sweep_*` (quét block size, ví dụ E3), `scaling_n<n>` (speedup, efficiency, Karp–Flatt theo số thread) |
+| `results/summary/<tên>.csv` | Mỗi cấu hình: median, min, max, Q1, Q3, IQR, độ lệch chuẩn của `t_compute`, `t_total`; median, Q1, Q3 của `t_init`, `t_io`; GFLOP/s; `check` |
+| `results/summary/<tên>_speedup.csv` | Mỗi cấu hình song song: T1, speedup (kèm Q1–Q3), efficiency, Karp–Flatt (kèm Q1–Q3), speedup so với chính nó ở 1 thread |
+| `results/figures/<tên>/*.png` | Biểu đồ, chọn tự động: `variants_*` (bản tuần tự nhiều biến thể, ví dụ E2), `block_sweep_*` (quét block size, ví dụ E3), `scaling_n<n>` (speedup, efficiency, Karp–Flatt theo số thread), `compare_n<n>` (thí nghiệm 1–2 mức thread, ví dụ E4, E6, E7), `phases_n<n>` (tích vô hướng, n lớn nhất: cột chồng `t_init` / `t_compute` / `t_io`) |
+| `results/figures/c7_tong_hop/gflops_bac_thang.png` | GFLOP/s qua từng bước tối ưu nhân ma trận (ijk → ikj → chia block → tile 6 thread có ghim); chỉ vẽ khi xử lý cùng lúc E2, E3, E7 của C7 |
+
+Mọi biểu đồ dùng thanh lỗi Q1–Q3 (IQR) của các lần chạy.
 
 `results/summary/` sinh lại được nên không đưa lên Git; `results/figures/` đưa lên Git để dùng cho báo cáo.
 
@@ -484,6 +489,8 @@ mm_block_seq --n 1024 --b {32,64}
 | RAM | 15,7 GB |
 | Hệ điều hành | Windows 11 (build 26200) |
 | Compiler | GCC 15.2.0 (MSYS2 UCRT64, Rev8) |
+| OpenMP | libgomp trong gói `mingw-w64-ucrt-x86_64-gcc-libs` 15.2.0-8; `_OPENMP = 201511` (OpenMP 4.5) |
+| Python (xử lý số liệu) | Python 3.12.1, NumPy 2.4.4, pandas 3.0.2, Matplotlib 3.10.8 |
 | Cờ | `-std=c++17 -O3 -march=native -Wall -Wextra -fopenmp` (E4 so sánh vector hóa bằng biến thể `--variant novec` của kernel, cùng bản build) |
 | Nguồn điện | Cắm sạc, Power mode = Best performance |
 | Lặp | 5 lần mỗi cấu hình, thứ tự xáo trộn (seed 2026); 1070/1070 lần chạy thành công |

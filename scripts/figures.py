@@ -16,7 +16,9 @@ Voi cau hinh chay p thread, thoi gian median Tp (tai lieu ly thuyet, muc 3):
                  nghia la chi phi song song (dong bo, bang thong) tang, khong chi do phan tuan tu.
     S_self       T(cung chuong trinh, cung cau hinh, 1 thread) / Tp: kha nang mo rong cua rieng
                  ban song song, tach khoi chi phi cua no o 1 thread so voi ban tuan tu.
-Thanh loi cua speedup: T1 / Tp_q3 den T1 / Tp_q1 (khoang IQR cua Tp; T1 lay median).
+Thanh loi cua speedup: T1 / Tp_q3 den T1 / Tp_q1 (khoang IQR cua Tp; T1 lay median). Efficiency va
+Karp-Flatt tinh tu hai dau mut do (e giam khi S tang, nen e_lo = e(S_hi), e_hi = e(S_lo)).
+Moi bieu do deu dung thanh loi Q1-Q3 (tren t_compute, hoac tren tung pha o bieu do cac pha).
 """
 
 from __future__ import annotations
@@ -71,8 +73,10 @@ def compute_speedup(summary: pd.DataFrame) -> pd.DataFrame:
         out["speedup_lo"] = out["t1"] / r["t_compute_q3"]
         out["speedup_hi"] = out["t1"] / r["t_compute_q1"]
         out["efficiency"] = out["speedup"] / p
-        out["karp_flatt"] = (1 / out["speedup"] - 1 / p) / (1 - 1 / p) if p > 1 else np.nan
-        same = s[(s["experiment"] == r["experiment"]) & (s["build"] == r["build"]) &
+        out["karp_flatt"] = _karp_flatt(out["speedup"], p)
+        out["karp_flatt_lo"] = _karp_flatt(out["speedup_hi"], p)
+        out["karp_flatt_hi"] = _karp_flatt(out["speedup_lo"], p)
+        same =s[(s["experiment"] == r["experiment"]) & (s["build"] == r["build"]) &
                  (s["program"] == r["program"]) & (s["variant"] == r["variant"]) & (s["n"] == r["n"]) &
                  (s["block"] == r["block"]) & (s["sched"] == r["sched"]) & (s["pinned"] == r["pinned"]) &
                  (s["threads"] == 1)]
@@ -80,8 +84,12 @@ def compute_speedup(summary: pd.DataFrame) -> pd.DataFrame:
         rows.append(out)
     cols = ["experiment", "build", "program", "problem", "variant", "n", "block", "threads", "sched", "pinned",
             "runs", "t_compute_median", "t1", "baseline", "speedup", "speedup_lo", "speedup_hi", "efficiency",
-            "karp_flatt", "speedup_self"]
+            "karp_flatt", "speedup_self", "karp_flatt_lo", "karp_flatt_hi"]
     return pd.DataFrame(rows, columns=cols)
+
+
+def _karp_flatt(speedup: float, p: int) -> float:
+    return (1 / speedup - 1 / p) / (1 - 1 / p) if p > 1 else np.nan
 
 
 # ---------------------------------------------------------------- ve
@@ -216,7 +224,8 @@ def plot_scaling(sp: pd.DataFrame, fig_dir: Path) -> list[Path]:
                 _line(ax_e, x, d["efficiency"], color[lab], lab, d["speedup_lo"] / x, d["speedup_hi"] / x)
                 k = d[d["threads"] > 1]
                 if not k.empty:
-                    _line(ax_k, k["threads"].to_numpy(), k["karp_flatt"], color[lab], lab)
+                    _line(ax_k, k["threads"].to_numpy(), k["karp_flatt"], color[lab], lab,
+                          k["karp_flatt_lo"], k["karp_flatt_hi"])
             for ax in (ax_s, ax_e, ax_k):
                 if pmax > PHYSICAL_CORES:
                     ax.axvline(PHYSICAL_CORES, color=REF, linewidth=1)
@@ -228,7 +237,7 @@ def plot_scaling(sp: pd.DataFrame, fig_dir: Path) -> list[Path]:
                 ax_s.text(PHYSICAL_CORES, ax_s.get_ylim()[1] * 0.97, f" {PHYSICAL_CORES} lõi vật lý",
                           color=TEXT_2, fontsize=8, va="top")
             ax_e.set_ylim(0, max(1.15, float(gs["efficiency"].max()) * 1.15))
-            kf = gs["karp_flatt"].dropna()
+            kf = pd.concat([gs["karp_flatt_lo"], gs["karp_flatt_hi"]]).dropna()
             if not kf.empty:
                 ax_k.set_ylim(min(0.0, float(kf.min()) * 1.15), max(0.05, float(kf.max()) * 1.15))
             ax_e.set_xlim(ax_s.get_xlim())
@@ -243,7 +252,7 @@ def plot_scaling(sp: pd.DataFrame, fig_dir: Path) -> list[Path]:
                    labelcolor=TEXT, bbox_to_anchor=(0.5, 0.0))
         base = g["baseline"].dropna().unique()
         sub = f"{problem}, n = {n}. T1 = bản tuần tự nhanh nhất cùng thí nghiệm: {'; '.join(base)}. " \
-              f"Thanh lỗi: IQR của Tp."
+              f"Thanh lỗi (cả ba hàng): Q1–Q3 của Tp."
         out.append(_save(fig, fig_dir / exp / f"scaling_n{n}.png", f"{exp}: tăng tốc theo số thread", sub,
                          legend_rows=-(-len(names) // ncol)))
     return out
@@ -322,14 +331,14 @@ def plot_variant_bars(s: pd.DataFrame, fig_dir: Path) -> list[Path]:
             ax = axes[0][c]
             d = g[g["n"] == n].set_index("variant").reindex(variants)
             x = np.arange(len(variants))
-            k, unit = _time_unit(float(d["t_compute_max"].max()))
+            k, unit = _time_unit(float(d["t_compute_q3"].max()))
             med = d["t_compute_median"].to_numpy()
-            yerr = np.vstack([med - d["t_compute_min"].to_numpy(), d["t_compute_max"].to_numpy() - med]) * k
+            yerr = np.vstack([med - d["t_compute_q1"].to_numpy(), d["t_compute_q3"].to_numpy() - med]) * k
             ax.bar(x, med * k, width=0.6, color=[SERIES[i] for i in range(len(variants))], edgecolor=SURFACE,
                    linewidth=2)
             ax.errorbar(x, med * k, yerr=yerr, fmt="none", ecolor=TEXT_2, elinewidth=1, capsize=2.5)
-            top = float(d["t_compute_max"].max()) * k
-            for xi, m, mx in zip(x, med, d["t_compute_max"].to_numpy()):
+            top = float(d["t_compute_q3"].max()) * k
+            for xi, m, mx in zip(x, med, d["t_compute_q3"].to_numpy()):
                 ax.text(xi, mx * k + top * 0.02, _fmt_time(m), ha="center", va="bottom", fontsize=7, color=TEXT,
                         rotation=0 if len(variants) <= 6 else 90)
             ax.set_xticks(x)
@@ -339,9 +348,120 @@ def plot_variant_bars(s: pd.DataFrame, fig_dir: Path) -> list[Path]:
             ax.set_title(f"n = {n}", fontsize=10, color=TEXT, loc="left")
         suffix = "" if build == "default" else f"_{build}"
         out.append(_save(fig, fig_dir / exp / f"variants_{program}{suffix}.png", f"{exp}: thời gian theo biến thể",
-                         f"{program}, 1 thread. Mỗi ô một kích thước, trục y riêng. Thanh lỗi: min–max của "
-                         f"các lần chạy."))
+                         f"{program}, 1 thread. Mỗi ô một kích thước, trục y riêng. Thanh lỗi: Q1–Q3 (IQR) "
+                         f"của các lần chạy."))
     return out
+
+
+def _num(v: float, digits: int) -> str:
+    return f"{v:.{digits}f}".replace(".", ",")
+
+
+def plot_phases(s: pd.DataFrame, fig_dir: Path) -> list[Path]:
+    """Tich vo huong, n lon nhat cua moi thi nghiem: cot chong cac pha (median), moi bien the mot o.
+
+    Thanh loi cua tung pha la Q1-Q3 cua chinh pha do, dat o dinh doan cua no. Tong cac median khong bang
+    dung median t_total (lech vai ms do phan ngoai ba pha, vi du cap phat), nen so tren cot la median t_total.
+    """
+    out = []
+    phases = [("t_init", "khởi tạo (t_init)"), ("t_compute", "tính toán (t_compute)"), ("t_io", "I/O (t_io)")]
+    need = [f"{p}_{q}" for p, _ in phases for q in ("median", "q1", "q3")]
+    if any(c not in s.columns for c in need):
+        return out
+    for exp, g in s[s["problem"] == "dot"].groupby("experiment"):
+        n = int(g["n"].max())
+        g = g[(g["n"] == n) & (g["build"] == "default")]
+        variants = sorted(g["variant"].unique())
+        shown = [(p, name) for p, name in phases if float(g[f"{p}_q3"].max()) > 0]   # bo pha luon bang 0
+        fig, axes = _new_figure(1, len(variants), max(8.0, 4.8 * len(variants)), 4.8)
+        ymax = float(g["t_total_q3"].max()) * 1e3 * 1.16
+        for c, v in enumerate(variants):
+            ax = axes[0][c]
+            d = g[g["variant"] == v].copy()
+            d["seq"] = d["program"].map(is_sequential)
+            d = d.sort_values(["seq", "threads"], ascending=[False, True])
+            x = np.arange(len(d))
+            bottom = np.zeros(len(d))
+            whiskers = []
+            for i, (p, name) in enumerate(shown):
+                med = d[f"{p}_median"].to_numpy() * 1e3
+                ax.bar(x, med, bottom=bottom, width=0.6, color=SERIES[i], edgecolor=SURFACE, linewidth=2,
+                       label=name if c == 0 else None)
+                top = bottom + med
+                whiskers.append((top, med - d[f"{p}_q1"].to_numpy() * 1e3, d[f"{p}_q3"].to_numpy() * 1e3 - med))
+                bottom = top
+            for top, down, up in whiskers:          # ve sau moi doan cot de khong bi doan tren che
+                ax.errorbar(x, top, yerr=np.vstack([down, up]), fmt="none", ecolor=TEXT, elinewidth=1,
+                            capsize=2.5, zorder=4)
+            share = d["t_compute_median"].to_numpy() / d["t_total_median"].to_numpy()
+            for xi, tot, sh in zip(x, d["t_total_median"].to_numpy() * 1e3, share):
+                ax.text(xi, ymax * 0.955, f"{tot:.0f} ms\ntính {sh * 100:.0f}%", ha="center", va="top",
+                        fontsize=7, color=TEXT)
+            ax.set_xticks(x)
+            ax.set_xticklabels(["tuần tự" if sq else f"{int(t)} thread" for sq, t in zip(d["seq"], d["threads"])],
+                               fontsize=8)
+            ax.set_ylim(0, ymax)
+            _style(ax, "", "Thời gian (ms, median)" if c == 0 else "")
+            ax.set_title(f"biến thể {v}", fontsize=10, color=TEXT, loc="left")
+        handles, names = axes[0][0].get_legend_handles_labels()
+        fig.legend(handles, names, loc="lower center", ncol=len(names), frameon=False, fontsize=8,
+                   labelcolor=TEXT, bbox_to_anchor=(0.5, 0.0))
+        dropped = [name for p, name in phases if (p, name) not in shown]
+        note = f" {', '.join(dropped)} bằng 0 ở mọi lần chạy (dữ liệu sinh theo seed, không đọc file)." \
+            if dropped else ""
+        sub = (f"dot, n = {n}. Mỗi cột: median từng pha, xếp chồng; số trên cùng: median t_total và tỉ lệ "
+               f"t_compute / t_total. Thanh lỗi: Q1–Q3 của từng pha.{note} Tăng tốc chỉ tính trên t_compute.")
+        out.append(_save(fig, fig_dir / exp / f"phases_n{n}.png", f"{exp}: thời gian theo pha", sub,
+                         legend_rows=1))
+    return out
+
+
+# Bac thang GFLOP/s (slide 16): moi bac la mot cau hinh do trong phien C7, them mot buoc toi uu.
+LADDER = [
+    ("ijk tuần tự", "c7_e2_loop", dict(program="mm_seq", variant="ijk", n=1500)),
+    ("ikj tuần tự", "c7_e2_loop", dict(program="mm_seq", variant="ikj", n=1500)),
+    ("chia block b = 48", "c7_e3_block", dict(program="mm_block_seq", variant="simd", n=2000, block=48)),
+    ("tile 6 thread, ghim", "c7_e7_pin", dict(program="mm_par_2d", variant="simd", n=2000, block=48, threads=6,
+                                              sched="static", pinned=1)),
+]
+
+
+def plot_gflops_ladder(s: pd.DataFrame, fig_dir: Path) -> list[Path]:
+    """GFLOP/s qua tung buoc toi uu nhan ma tran (LADDER). Chi ve khi co du cac thi nghiem can."""
+    rows = []
+    for label, exp, cond in LADDER:
+        d = s[s["experiment"] == exp]
+        for k, v in cond.items():
+            d = d[d[k] == v]
+        if len(d) != 1:
+            return []
+        rows.append((label, exp, d.iloc[0]))
+    flop = np.array([2.0 * float(r["n"]) ** 3 for _, _, r in rows])
+    y = flop / np.array([r["t_compute_median"] for _, _, r in rows]) / 1e9
+    lo = flop / np.array([r["t_compute_q3"] for _, _, r in rows]) / 1e9
+    hi = flop / np.array([r["t_compute_q1"] for _, _, r in rows]) / 1e9
+    x = np.arange(len(rows))
+    fig, axes = _new_figure(1, 1, 8.0, 5.0)
+    ax = axes[0][0]
+    ax.bar(x, y, width=0.6, color=SERIES[0], edgecolor=SURFACE, linewidth=2)
+    ax.errorbar(x, y, yerr=np.vstack([y - lo, hi - y]), fmt="none", ecolor=TEXT_2, elinewidth=1, capsize=2.5)
+    ax.set_yscale("log")
+    ax.set_ylim(min(y) / 2.2, max(hi) * 2.6)
+    for i, (xi, v, h) in enumerate(zip(x, y, hi)):
+        step = "" if i == 0 else f"\n×{_num(v / y[i - 1], 1)} so với bậc trước"
+        ax.text(xi, h * 1.12, f"{_num(v, 2 if v < 10 else 1)} GFLOP/s{step}", ha="center", va="bottom",
+                fontsize=8, color=TEXT)
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{label}\nn = {int(r['n'])}\n({exp})" for label, exp, r in rows], fontsize=8)
+    from matplotlib.ticker import FuncFormatter
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: _num(v, 0) if v >= 1 else _num(v, 1)))
+    _style(ax, "", "GFLOP/s (median, thang log)")
+    ax.grid(False, axis="x")
+    sub = (f"Nhân ma trận, 2n³ phép tính. Mỗi cột là một cấu hình đo trong phiên C7; n ghi dưới cột (hai bậc đầu "
+           f"n = 1500 vì E2 không đo n = 2000). Từ bậc đầu tới bậc cuối: ×{_num(y[-1] / y[0], 0)}. "
+           f"Thanh lỗi: Q1–Q3.")
+    return [_save(fig, fig_dir / "c7_tong_hop" / "gflops_bac_thang.png", "Nhân ma trận: GFLOP/s qua từng bước "
+                  "tối ưu", sub)]
 
 
 def make_figures(summary: pd.DataFrame, speedup: pd.DataFrame, fig_dir: Path) -> list[Path]:
@@ -351,4 +471,6 @@ def make_figures(summary: pd.DataFrame, speedup: pd.DataFrame, fig_dir: Path) ->
     paths += plot_variant_bars(summary, fig_dir)
     paths += plot_block_sweep(summary, fig_dir)
     paths += plot_scaling(speedup, fig_dir)
+    paths += plot_phases(summary, fig_dir)
+    paths += plot_gflops_ladder(summary, fig_dir)
     return paths
