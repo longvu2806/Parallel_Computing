@@ -19,7 +19,8 @@ Tổng hợp số liệu của phiên đo chính ngày 28/11/2026, làm nền ch
 |---|---|
 | Người đo, thời điểm | Cường, 28/11/2026, 15:04–15:18 (823 giây) |
 | Máy | Intel Core i7-9850H, 6 lõi / 12 luồng, L1d 32 KiB, L2 256 KiB mỗi lõi, L3 12 MiB; RAM 15,7 GB |
-| Hệ điều hành, compiler | Windows 11 (MSYS2 UCRT64), GCC 15.2.0, OpenMP (`_OPENMP` = 201511) |
+| Hệ điều hành, compiler | Windows 11 (MSYS2 UCRT64), GCC 15.2.0, OpenMP 4.5 (`_OPENMP` = 201511, libgomp trong `gcc-libs` 15.2.0-8) |
+| Xử lý số liệu, vẽ biểu đồ | Python 3.12.1, NumPy 2.4.4, pandas 3.0.2, Matplotlib 3.10.8 |
 | Cờ biên dịch | `-std=c++17 -O3 -march=native -Wall -Wextra -fopenmp` |
 | Commit | `d93797c`, không có thay đổi chưa commit |
 | Nguồn | **Cắm sạc, Power mode = Best performance**, kiểm tra cả lúc bắt đầu và lúc kết thúc (`meta.txt`) |

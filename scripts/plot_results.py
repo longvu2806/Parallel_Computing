@@ -18,6 +18,8 @@ Ket qua:
         variants_<chuong trinh>.png   ban tuan tu nhieu bien the (vi du E2: 6 thu tu vong lap)
         block_sweep_<...>.png         ban tuan tu quet block size (vi du E3)
         scaling_n<n>.png              ban song song nhieu so thread: speedup, efficiency, Karp-Flatt
+        phases_n<n>.png               tich vo huong, n lon nhat: cot chong t_init / t_compute / t_io
+        c7_tong_hop/gflops_bac_thang.png   GFLOP/s qua tung buoc toi uu (can du E2, E3, E7 cua C7)
 
 Thong ke (tai lieu ly thuyet, muc 2.6), tinh tren cac lan chay cua cung mot cau hinh:
     runs                  so lan chay (de bai yeu cau >= 5; it hon thi canh bao)
@@ -112,6 +114,8 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
             row[f"{col}_std"] = t.std(ddof=1) if len(t) > 1 else float("nan")
         row["t_init_median"] = float(np.median(g["t_init"]))
         row["t_io_median"] = float(np.median(g["t_io"]))
+        for col in ("t_init", "t_io"):                       # cho bieu do cot chong cac pha
+            row[f"{col}_q1"], row[f"{col}_q3"] = np.percentile(g[col].to_numpy(dtype=float), [25, 75])
         row["gflops"] = flops(row["problem"], int(row["n"])) / row["t_compute_median"] / 1e9
         c = g["check"].to_numpy(dtype=float)
         spread = float(c.max() - c.min())
